@@ -1,6 +1,7 @@
 // Getting form itself infers the type to HTMLFormElement (used to show all event listeners for a form)
 const form = document.querySelector('form');
 const itemList = document.querySelector('#item-list');
+let itemsCount = itemList.children.length;
 
 // NOTE: Here, I used only 'input' as it's the first input. This is useful not for abstraction, but for type inferring (JavaScript is horrible with types)
 const itemInput = form.querySelector('input');
@@ -8,6 +9,14 @@ const filterInput = document.querySelector('input#filter');
 const removeButton = document.querySelector('.remove-item');
 const clearButton = document.querySelector('#clear');
 
+// "normal" | "filter" | "edit"
+let state = "normal";
+
+// ======================================
+//                FEATURES
+// ======================================
+
+// 1- Add Item:
 const addItem = (itemValue) => {
     // First create the list element (li), the button element (button) & the icon element (i)
     const listElement = document.createElement('li');
@@ -23,9 +32,12 @@ const addItem = (itemValue) => {
     listElement.insertAdjacentElement('beforeend', buttonElement);
     buttonElement.insertAdjacentElement('beforeend', iconElement);
     itemList.appendChild(listElement);
+
+    itemsCount = itemList.children.length;
+    updateUI();
 };
 
-// Remove an item
+// 2- Remove Item:
 itemList.addEventListener('click', (e) => {
     // Preferably, target the button itself, not the icon
     if (e.target !== e.currentTarget && e.target.tagName === 'I') {
@@ -38,11 +50,17 @@ itemList.addEventListener('click', (e) => {
         // Instead, use this (basically, we will navigate through all parents till we find the CLOSEST li and then target that for the removal):
         e.target.closest('li').remove();
     }
+
+    itemsCount = itemList.children.length;
+    updateUI();
 });
 
-// Clear all items
+// 3- Clear All Items:
 clearButton.addEventListener('click', (e) => {
 
+    if (clearButton.classList.contains("readonly")) {
+        return;
+    }
     // NOTE: It is indeed correct to remove children one by one via forEach(). However, it is advised to just "replaceChildren" by.. nothing. That's cleaner and easier. Probably faster too.
     // const children = Array.from(itemList.children);
     // console.log(children);
@@ -64,33 +82,48 @@ clearButton.addEventListener('click', (e) => {
 
     // Now using Array.from() and creating a variable renders useless. Use this instead:
     itemList.replaceChildren();
+
+    itemsCount = itemList.children.length;
+
+    updateUI();
 });
 
-// Filter items
+// 4- Filter Items:
 // NOTE: We used 'keyup' because I tried 'keypress' and 'keydown'. The problem with these (I THINK) is that they register the instance when a button is clicked. The browser doesn't seem to register the keyboard value UNTIL the 'keyup' event launches. I think because you can hold the button and it spams. So you can't really tell if it's a press or a hold till the button is released.
 filterInput.addEventListener('input', (e) => {
-    const children = Array.from(itemList.children);
+    if (e.target.value) {
+
+        state = "filter";
+    }
+    else if (e.target.value === '') {
+        state = "normal";
+    }
+
+    const items = Array.from(itemList.children);
     // We would want to use innerText. Because textContent showed empty spaces for each innerHTML element replaced EXCEPT the text node itself (the direct child of the parent). While innerHTML, obviously, showed useless HTML. THerefore, innerText is the way.
     // const childrenText = children.map((child) => child.innerText.toLowerCase());
-    const childrenText = children.map((child) => child.childNodes[0].textContent.toLowerCase());
+    const childrenText = items.map((child) => child.childNodes[0].textContent.toLowerCase());
 
     // console.log(childrenText);
 
+
     childrenText.forEach((childText, i) => {
-        console.log("Comparing: ", childText, "with: ", e.target.value.toLowerCase());
         if (childText.includes(e.target.value.toLowerCase())) {
             // REMINDER: visibility pretains the element's consumption of the document's space. What you need is display to remove it from the DOM completely.
             // NOTE: We use display = "flex" and not "block" because our HTML/CSS is handling these items as flex and not just blocks.
             // children[i].style.visibility = "visible";
-            children[i].style.display = "flex";
+            items[i].style.display = "flex";
         }
         else {
             // children[i].style.visibility = "hidden";
-            children[i].style.display = "none";
+            items[i].style.display = "none";
         }
     });
+
+    updateUI();
 });
 
+// Add Item (Continuation) (Submission Phase)
 form.addEventListener('submit', (e) => {
     // We don't submit anywhere, so we prevent default behavior
     e.preventDefault();
@@ -103,3 +136,36 @@ form.addEventListener('submit', (e) => {
         itemInput.value = "";
     }
 });
+
+// 5- Update UI State:
+const updateUI = () => {
+    console.log("State:", state);
+
+    if (itemList.children.length > 0) {
+        filterInput.style.display = "block";
+        clearButton.style.display = "block";
+    }
+    else {
+        filterInput.style.display = "none";
+        clearButton.style.display = "none";
+        return;
+    }
+
+    switch (state) {
+        case "normal":
+        case "edit":
+            clearButton.className = clearButton.className.replace("readonly", "");
+            console.log(clearButton.classList);
+            break;
+        case "filter":
+            if (clearButton.className.includes("readonly")) {
+                return;
+            }
+            console.log(clearButton.className);
+            clearButton.className = clearButton.className.concat(" readonly");
+            console.log(clearButton.className);
+            break;
+    }
+};
+
+updateUI();
