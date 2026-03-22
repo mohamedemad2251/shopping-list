@@ -1,7 +1,6 @@
 // Getting form itself infers the type to HTMLFormElement (used to show all event listeners for a form)
 const form = document.querySelector('form');
 const itemList = document.querySelector('#item-list');
-let itemsCount = itemList.children.length;
 
 // NOTE: Here, I used only 'input' as it's the first input. This is useful not for abstraction, but for type inferring (JavaScript is horrible with types)
 const itemInput = form.querySelector('input');
@@ -11,13 +10,30 @@ const clearButton = document.querySelector('#clear');
 
 // "normal" | "filter" | "edit"
 let state = "normal";
+// Whenever there's a filter value, put it here:
+let filterValue = "";
+// Same for editing:
+let editElement = null;
 
 // ======================================
 //                FEATURES
 // ======================================
 
+// Get Items From Local Storage:
+function getItemsFromStorage() {
+    let localStorageItems;
+    if (localStorage.getItem("items")) {
+        localStorageItems = JSON.parse(localStorage.getItem("items"));
+    }
+    else {
+        localStorageItems = [];
+    }
+    return localStorageItems;
+}
+
 // 1- Add Item:
-const addItem = (itemValue) => {
+// a) To UI:
+const addItemUI = (itemValue) => {
     // First create the list element (li), the button element (button) & the icon element (i)
     const listElement = document.createElement('li');
     const buttonElement = document.createElement('button');
@@ -33,9 +49,42 @@ const addItem = (itemValue) => {
     buttonElement.insertAdjacentElement('beforeend', iconElement);
     itemList.appendChild(listElement);
 
-    itemsCount = itemList.children.length;
+};
+
+// b) To Local Storage:
+const addItemStorage = (itemValue) => {
+    // We're creating a new variable to hold the value of local storage's JSON, then we parse it to add more and we overwrite the key "items" with the new values in the local storage (we would have to stringify the object first)
+    let localStorageItems = getItemsFromStorage();
+    localStorageItems.push(itemValue);
+    localStorage.setItem("items", JSON.stringify(localStorageItems));
     updateUI();
 };
+
+function removeItem(item) {
+    // REFACTOR LOGIC TO LOCAL STORAGE
+    // Local Storage Removal:
+    let localStorageItems = getItemsFromStorage();
+    if (localStorageItems) {
+        const removeIndex = localStorageItems.indexOf(item);
+        const newLocalStorageItems = localStorageItems.filter((_, index) => index !== removeIndex);
+        localStorage.setItem("items", JSON.stringify(newLocalStorageItems));
+    }
+}
+
+function editItem(item) {
+    item.classList.add("dashed");
+    itemInput.value = item.textContent;
+}
+
+function replaceItemStorage(newItem, oldItem) {
+    let localStorageItems = getItemsFromStorage();
+    const index = localStorageItems.indexOf(oldItem);
+
+    if (index !== -1) {
+        localStorageItems[index] = newItem;
+        localStorage.setItem("items", JSON.stringify(localStorageItems));
+    }
+}
 
 // 2- Remove Item:
 itemList.addEventListener('click', (e) => {
@@ -48,11 +97,21 @@ itemList.addEventListener('click', (e) => {
         // e.target.parentNode.parentNode.remove();
 
         // Instead, use this (basically, we will navigate through all parents till we find the CLOSEST li and then target that for the removal):
-        e.target.closest('li').remove();
+        // e.target.closest('li').remove();
+
+        // REFACTOR LOGIC TO LOCAL STORAGE
+        // Local Storage Removal:
+        removeItem(e.target.closest('li').textContent);
+        updateUI();
+
+    }
+    // We didn't click the 'x' button to remove an item, so now we're asking for edit/update mode
+    else {
+        state = "edit";
+        editElement = e.target.closest('li');
+        editItem(editElement);
     }
 
-    itemsCount = itemList.children.length;
-    updateUI();
 });
 
 // 3- Clear All Items:
@@ -81,9 +140,14 @@ clearButton.addEventListener('click', (e) => {
     // });
 
     // Now using Array.from() and creating a variable renders useless. Use this instead:
-    itemList.replaceChildren();
+    // itemList.replaceChildren();
 
-    itemsCount = itemList.children.length;
+
+    // This is good, but the solution after it is better. Because this will remove EVERY key-value in the localStorage, basically as if we're starting anew. 
+    // localStorage.clear();
+
+    // This is better:
+    localStorage.removeItem("items");
 
     updateUI();
 });
@@ -92,36 +156,41 @@ clearButton.addEventListener('click', (e) => {
 // NOTE: We used 'keyup' because I tried 'keypress' and 'keydown'. The problem with these (I THINK) is that they register the instance when a button is clicked. The browser doesn't seem to register the keyboard value UNTIL the 'keyup' event launches. I think because you can hold the button and it spams. So you can't really tell if it's a press or a hold till the button is released.
 filterInput.addEventListener('input', (e) => {
     if (e.target.value) {
-
         state = "filter";
     }
     else if (e.target.value === '') {
         state = "normal";
     }
+    filterValue = e.target.value;
+    updateUI();
+});
 
+const filterItems = (filterValue) => {
     const items = Array.from(itemList.children);
+    // console.log("Items = ", items);
     // We would want to use innerText. Because textContent showed empty spaces for each innerHTML element replaced EXCEPT the text node itself (the direct child of the parent). While innerHTML, obviously, showed useless HTML. THerefore, innerText is the way.
     // const childrenText = children.map((child) => child.innerText.toLowerCase());
     const childrenText = items.map((child) => child.childNodes[0].textContent.toLowerCase());
 
-    // console.log(childrenText);
+    console.log(childrenText);
 
 
     childrenText.forEach((childText, i) => {
-        if (childText.includes(e.target.value.toLowerCase())) {
+        console.log("Comparing", filterValue, "with", childText);
+        if (childText.includes(filterValue.toLowerCase())) {
             // REMINDER: visibility pretains the element's consumption of the document's space. What you need is display to remove it from the DOM completely.
             // NOTE: We use display = "flex" and not "block" because our HTML/CSS is handling these items as flex and not just blocks.
             // children[i].style.visibility = "visible";
+            console.log("Matching!");
             items[i].style.display = "flex";
         }
         else {
+            console.log("Not Matching!");
             // children[i].style.visibility = "hidden";
             items[i].style.display = "none";
         }
     });
-
-    updateUI();
-});
+};
 
 // Add Item (Continuation) (Submission Phase)
 form.addEventListener('submit', (e) => {
@@ -131,14 +200,35 @@ form.addEventListener('submit', (e) => {
     // Let's use itemInput.value which will give us the value of the field. Then after the item is added, we can just set the value to "" as a reset. REMEMBER: you COULD input nothing (i.e. " "/whitespace, etc.). To solve that, we will store the value in a trimmed variable then use that variable instead.
     const itemValue = itemInput.value.trim();
     if (itemValue) {
-        addItem(itemValue);
-        // NOTE: this is the actual input element, so don't use itemValue or you'll lose the reset.
-        itemInput.value = "";
+        if (state === 'normal') {
+            // addItemUI(itemValue);
+            addItemStorage(itemValue);
+            // NOTE: this is the actual input element, so don't use itemValue or you'll lose the reset.
+            itemInput.value = "";
+        }
+        else if (state === 'edit') {
+            replaceItemStorage(itemValue, editElement.textContent);
+            itemInput.value = "";
+            updateUI();
+        }
     }
 });
 
 // 5- Update UI State:
 const updateUI = () => {
+
+    // Clear items
+    itemList.replaceChildren();
+
+    // Re-add All Items From Local Storage
+    if (localStorage.getItem("items")) {
+        JSON.parse(localStorage.getItem("items")).forEach((item) => {
+            addItemUI(item);
+        });
+    }
+
+    filterItems(filterValue);
+
     console.log("State:", state);
 
     if (itemList.children.length > 0) {
@@ -155,7 +245,10 @@ const updateUI = () => {
         case "normal":
         case "edit":
             clearButton.className = clearButton.className.replace("readonly", "");
-            console.log(clearButton.classList);
+            console.log("Edit Element: ", editElement);
+            if (state === 'edit' && editElement) {
+                editItem(editElement);
+            }
             break;
         case "filter":
             if (clearButton.className.includes("readonly")) {

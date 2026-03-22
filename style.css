@@ -129,6 +129,10 @@ header h1 {
   font-weight: 700;
 }
 
+.items li.dashed {
+  border-style: dashed;
+}
+
 @media (max-width: 500px) {
   .items li {
     width: 100%;
